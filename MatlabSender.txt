@@ -1,0 +1,32 @@
+clear; clc;
+
+load('ECGData.mat');
+ecg = ECGData.Data(:,1);
+
+% Normalize
+ecg = ecg - mean(ecg);
+ecg = ecg / max(abs(ecg));
+ecg = ecg * 30000;
+ecg_int = int16(ecg);
+
+% Transmitter details
+txIP = "10.238.172.161";   % CHANGE to transmitter IP
+txPort = 6000;
+
+u = udpport("datagram","IPV4");
+
+disp("Sending ECG to ESP32...")
+
+chunkSize = 500;   % Safe size
+
+for k = 1:chunkSize:length(ecg_int)
+
+    chunk = ecg_int(k:min(k+chunkSize-1,length(ecg_int)));
+
+    write(u,chunk,"int16",txIP,txPort);
+
+    pause(0.01);   % Prevent overflow
+
+end
+
+disp("ECG Transmission Complete");

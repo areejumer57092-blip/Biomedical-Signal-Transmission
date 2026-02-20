@@ -1,0 +1,74 @@
+clear; clc; close all;
+
+%% =========================
+% 1️⃣  SETUP UDP RECEIVER
+% =========================
+rx = udpport("datagram","IPV4","LocalPort",7001);
+
+disp("Listening on port 7001...");
+disp("Waiting 8 seconds to receive ECG...");
+
+rx_data = [];
+
+t0 = tic;
+while toc(t0) < 8   % Receive for 8 seconds
+    
+    if rx.NumDatagramsAvailable > 0
+        
+        d = read(rx,1,"uint8");      % Read raw bytes
+        samples = typecast(uint8(d.Data),"int16");  % Convert to int16
+        
+        rx_data = [rx_data; samples(:)];
+    end
+    
+    pause(0.001);
+end
+
+disp("Reception complete.");
+disp("Total samples received: " + length(rx_data));
+
+if isempty(rx_data)
+    error("No data received from ESP!");
+end
+
+%% =========================
+% 2️⃣  CONVERT TO DOUBLE
+% =========================
+fs = 360;   % Sampling frequency (match your ESP rate)
+ecg_raw = double(rx_data);
+
+%% =========================
+% 3️⃣  FILTER DESIGN
+% =========================
+
+% Bandpass filter (0.5–40 Hz for ECG)
+bpFilt = designfilt('bandpassiir', ...
+    'FilterOrder',4, ...
+    'HalfPowerFrequency1',0.5, ...
+    'HalfPowerFrequency2',40, ...
+    'SampleRate',fs);
+
+ecg_filtered = filtfilt(bpFilt, ecg_raw);
+
+%% =========================
+% 4️⃣  PLOT RESULTS
+% =========================
+
+N = min(2000,length(ecg_raw));
+t = (0:N-1)/fs;
+
+figure("Color","w");
+
+subplot(2,1,1)
+plot(t, ecg_raw(1:N));
+title("Received ECG Signal (Raw)");
+xlabel("Time (s)");
+ylabel("Amplitude");
+grid on;
+
+subplot(2,1,2)
+plot(t, ecg_filtered(1:N),"LineWidth",1.3);
+title("Filtered ECG Signal (0.5 - 40 Hz Bandpass)");
+xlabel("Time (s)");
+ylabel("Amplitude");
+grid on;
